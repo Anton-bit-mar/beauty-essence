@@ -1,0 +1,41 @@
+# Взима готовия сайт sait-mihaela/ от Anton-bit-mar/kapka-grizha-sait (main)
+# и го качва в клона gh-pages тук (GitHub Pages, домейн beauty-essence.eu).
+name: Публикуване на beauty-essence.eu
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Изтегляне на сайта от kapka-grizha-sait
+        run: |
+          git clone -q --depth 1 --filter=blob:none --sparse https://github.com/Anton-bit-mar/kapka-grizha-sait.git src
+          cd src && git sparse-checkout set sait-mihaela && echo "SRC_SHA=$(git rev-parse --short HEAD)" >> "$GITHUB_ENV"
+      - name: Проверка за домейна
+        run: |
+          if [ "$(cat src/sait-mihaela/CNAME 2>/dev/null)" != "beauty-essence.eu" ]; then
+            echo "sait-mihaela/CNAME в main още не е beauty-essence.eu, нищо не се публикува."; echo "SKIP=1" >> "$GITHUB_ENV"
+          fi
+      - name: Качване в gh-pages, ако има промяна
+        if: env.SKIP != '1'
+        run: |
+          REPO="https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${GITHUB_REPOSITORY}.git"
+          if git clone -q --depth 1 -b gh-pages "$REPO" pub 2>/dev/null; then :; else mkdir pub && git -C pub init -q -b gh-pages; fi
+          find pub -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp -a src/sait-mihaela/. pub/ && touch pub/.nojekyll
+          cd pub
+          git config user.name "github-actions[bot]"
+          git config user.email "41898+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "Няма промени."; exit 0; fi
+          git commit -q -m "Публикуване от kapka-grizha-sait@${SRC_SHA}"
+          git push -q "$REPO" HEAD:gh-pages
